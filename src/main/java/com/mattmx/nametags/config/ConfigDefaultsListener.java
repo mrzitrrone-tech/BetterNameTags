@@ -74,16 +74,25 @@ public class ConfigDefaultsListener implements Listener {
                         .toList();
 
                     long recentRefreshEvery = plugin.getConfig().getLong("defaults.refresh-every", 50);
-                    if (!groups.isEmpty()) {
-                        Map.Entry<String, ConfigurationSection> highest = groups.getLast();
 
-                        TextDisplayMetaConfiguration.applyMeta(highest.getValue(), entity.getMeta());
-                        TextDisplayMetaConfiguration.applyTextMeta(highest.getValue(), entity.getMeta(), player);
+                    // Apply every group the player has, from the lowest to the highest
+                    // priority, so higher priority groups override conflicting settings
+                    // of lower priority ones.
+                    for (Map.Entry<String, ConfigurationSection> group : groups) {
+                        ConfigurationSection section = group.getValue();
 
-                        long groupRefresh = highest.getValue().getLong("refresh-every", -1);
+                        TextDisplayMetaConfiguration.applyMeta(section, entity.getMeta());
+                        TextDisplayMetaConfiguration.applyTextMeta(section, entity.getMeta(), player);
+
+                        long groupRefresh = section.getLong("refresh-every", -1);
                         if (groupRefresh > 0) {
                             recentRefreshEvery = groupRefresh;
                         }
+                    }
+
+                    // Personal overrides from the /nametag editor win over everything above.
+                    if (plugin.isEditorEnabled()) {
+                        plugin.getSettingsStore().getSettings(player).applyTo(entity.getMeta());
                     }
 
                     if (recentRefreshEvery != refreshMillis) {
