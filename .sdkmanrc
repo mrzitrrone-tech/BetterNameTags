@@ -1,0 +1,4 @@
+# Used by SDKMAN: run `sdk env` in the project root to install and
+# activate the JDK this project builds with (Minecraft 26.3 / Paper API
+# require Java 25).
+java=25-tem

@@ -112,6 +112,27 @@ mvn clean package
 
 The finished jar is placed in `target/` (e.g. `target/NameTags-1.5.6.jar`).
 
+### Troubleshooting: `Fehler: Releaseversion 25 nicht unterstuetzt`
+
+Maven is running on a JDK older than 25. The Minecraft 26.3 / Paper API is
+compiled for Java 25, so **no build configuration can work around this** —
+you need a JDK 25 on the machine:
+
+1. Install JDK 25, e.g. `brew install --cask temurin@25`
+   (SDKMAN users: `sdk install java 25-tem`, or run `sdk env` in the project
+   root — this repo ships a `.sdkmanrc`).
+2. IntelliJ: **File → Project Structure → Project → SDK** → add/select JDK 25.
+3. IntelliJ: **Settings → Build, Execution, Deployment → Build Tools →
+   Maven → JRE** → JDK 25 (or *Project SDK*).
+4. Reload the Maven project and rebuild. `mvn -v` must report JVM 25.
+
+No local JDK 25 at hand? Every push to `main` builds the jar in GitHub
+Actions — download it from the **Actions** tab of the repository (artifact
+of the latest successful run).
+
+The build also runs on every pull request, so a green check means the jar
+compiles.
+
 ## API
 
 Designed primarily for developers, the NameTags api gives you lightweight yet
