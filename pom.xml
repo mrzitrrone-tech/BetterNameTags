@@ -156,6 +156,32 @@
         </resources>
 
         <plugins>
+            <!-- Fails fast with a clear message when Maven runs on a JDK older
+                 than 25; otherwise javac only says "Releaseversion 25 nicht
+                 unterstuetzt". Requires JDK 25 because Minecraft 26.3 / the
+                 Paper API target Java 25. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>enforce-jdk-25</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <requireJavaVersion>
+                                    <version>[25,)</version>
+                                    <message>This build requires JDK 25 or newer (Minecraft 26.3 / Paper API). Install e.g. Temurin 25 (brew install --cask temurin@25), then set it as Project SDK in IntelliJ (File &gt; Project Structure &gt; Project) and under Settings &gt; Build, Execution, Deployment &gt; Build Tools &gt; Maven &gt; JRE.</message>
+                                </requireJavaVersion>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
