@@ -1,10 +1,15 @@
 # Will simply build your Maven project.
 name: Build Maven Project
 
-# This action will run every time you push to the "dev" branch.
+# This action will run every time you push to the "dev" branch
+# or open a pull request against "main" / "dev".
 on:
   push:
     branches:
+    - "dev"
+  pull_request:
+    branches:
+    - "main"
     - "dev"
 
 jobs:
