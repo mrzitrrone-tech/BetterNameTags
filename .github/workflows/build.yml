@@ -1,5 +1,5 @@
-# Will simply build your gradle project.
-name: Build Gradle Project
+# Will simply build your Maven project.
+name: Build Maven Project
 
 # This action will run every time you push to the "dev" branch.
 on:
@@ -17,9 +17,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-      - name: Make gradlew executable
-        run: chmod +x ./gradlew
-      - name: Run build with Gradle Wrapper
-        run: ./gradlew build
+          cache: maven
+      - name: Build with Maven
+        run: mvn -B clean package

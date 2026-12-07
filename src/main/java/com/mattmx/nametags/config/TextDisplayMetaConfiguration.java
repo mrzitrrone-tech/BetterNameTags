@@ -3,6 +3,7 @@ package com.mattmx.nametags.config;
 import com.github.retrooper.packetevents.util.Vector3f;
 import com.mattmx.nametags.NameTags;
 import com.mattmx.nametags.hook.PapiHook;
+import com.mattmx.nametags.voice.VoiceChatHook;
 import me.tofaa.entitylib.meta.display.AbstractDisplayMeta;
 import me.tofaa.entitylib.meta.display.TextDisplayMeta;
 import net.kyori.adventure.text.Component;
@@ -26,6 +27,12 @@ public class TextDisplayMetaConfiguration {
             .stream()
             .map((line) -> convertToComponent(self, line));
 
+        // Simple Voice Chat status icon as an extra line behind the name tag.
+        final String voiceIcon = VoiceChatHook.iconFor(self.getUniqueId());
+        if (voiceIcon != null) {
+            stream = Stream.concat(stream, Stream.of(convertToComponent(self, voiceIcon)));
+        }
+
         if (NameTags.getInstance().getConfig().getBoolean("defaults.remove-empty-lines", false)) {
             stream = stream.filter(TextComponent.IS_NOT_EMPTY);
         }
@@ -45,38 +52,9 @@ public class TextDisplayMetaConfiguration {
 
     public static void applyMeta(@NotNull ConfigurationSection section, @NotNull TextDisplayMeta to) {
 
-        ConfigHelper.takeIfPresent(section, "background", section::getString, (backgroundColor) -> {
-            int background;
-
-            if (backgroundColor.equalsIgnoreCase("transparent")) {
-                background = NameTags.TRANSPARENT;
-            } else if (NamedTextColor.NAMES.value(backgroundColor) != null) {
-                background = 0x40000000 | Objects.requireNonNull(NamedTextColor.NAMES.value(backgroundColor)).value();
-            } else if (backgroundColor.startsWith("#")) {
-                String hex = backgroundColor.replace("#", "");
-
-                int rgb;
-                int a;
-                if (hex.length() == 6) {
-                    rgb = Integer.parseInt(hex, 16);
-                    // Set a default alpha of 0x40 (minecraft's internal default)
-                    a = 0x40;
-                } else if (hex.length() == 8) {
-                    rgb = Integer.parseInt(hex.substring(2), 16);
-                    a = Integer.parseInt(hex.substring(0, 2), 16);
-                } else {
-                    throw new RuntimeException(String.format("Invalid hex string '#%s'!", hex));
-                }
-
-                Color color = Color.fromARGB(rgb).setAlpha(a);
-
-                background = color.asARGB();
-            } else {
-                background = NameTags.TRANSPARENT;
-            }
-
-            to.setBackgroundColor(background);
-        });
+        ConfigHelper.takeIfPresent(section, "background", section::getString, (backgroundColor) ->
+            to.setBackgroundColor(parseBackgroundColor(backgroundColor))
+        );
 
         ConfigHelper.takeIfPresent(section, "billboard", section::getString, (billboardString) -> {
             AbstractDisplayMeta.BillboardConstraints billboard = ConfigHelper.getEnumByNameOrNull(
@@ -179,6 +157,42 @@ public class TextDisplayMetaConfiguration {
         // TODO(matt): This function needs access to the WrapperEntity
         String yaw = section.getString("yaw");
         String pitch = section.getString("pitch");
+    }
+
+    /**
+     * Parses a background colour from the config (or the personal editor)
+     * into an ARGB int. Accepts {@code transparent}, named text colours,
+     * {@code #RRGGBB} and {@code #AARRGGBB} hex codes.
+     */
+    public static int parseBackgroundColor(@NotNull String backgroundColor) {
+        if (backgroundColor.equalsIgnoreCase("transparent")) {
+            return NameTags.TRANSPARENT;
+        }
+
+        if (NamedTextColor.NAMES.value(backgroundColor) != null) {
+            return 0x40000000 | Objects.requireNonNull(NamedTextColor.NAMES.value(backgroundColor)).value();
+        }
+
+        if (backgroundColor.startsWith("#")) {
+            String hex = backgroundColor.replace("#", "");
+
+            int rgb;
+            int a;
+            if (hex.length() == 6) {
+                rgb = Integer.parseInt(hex, 16);
+                // Set a default alpha of 0x40 (minecraft's internal default)
+                a = 0x40;
+            } else if (hex.length() == 8) {
+                rgb = Integer.parseInt(hex.substring(2), 16);
+                a = Integer.parseInt(hex.substring(0, 2), 16);
+            } else {
+                throw new RuntimeException(String.format("Invalid hex string '#%s'!", hex));
+            }
+
+            return Color.fromARGB(rgb).setAlpha(a).asARGB();
+        }
+
+        return NameTags.TRANSPARENT;
     }
 
     private static Component convertToComponent(Player self, String line) {

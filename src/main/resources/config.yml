@@ -67,16 +67,56 @@ sneak:
   enabled: true
   opacity: 70
 
+# Personal nametag editor.
+# Players can open it with /nametag to change their own name tag:
+# vanilla mode, background, text shadow, size and opacity.
+# Their choices are stored in plugins/NameTags/players.yml and applied
+# on top of the defaults and permission groups below.
+editor:
+  # Should players be able to use /nametag?
+  enabled: true
+
+# Simple Voice Chat integration.
+# Adds the player's voice chat status as an extra line behind the name
+# tag (e.g. 🔊 while talking). Requires the Simple Voice Chat plugin
+# ("voicechat") - without it, no line is added at all.
+# Based on VoiceChatPlaceholders by Tommm (MIT).
+voicechat:
+  # Should the voice chat icon line be shown?
+  enabled: true
+  # Time in milliseconds after which the talking icon stops.
+  # 300 works well for most use cases.
+  talk_timeout_ms: 300
+  # Icons per state. Set one to "" to hide it.
+  # You can use your own resource pack glyphs here too.
+  talking: "🔊"
+  whispering: "🔉"
+  quiet: "🔈"
+  disabled: "❌" # connected but e.g. muted
+  not_installed: "🛠️" # player does not have the voice chat client mod
+
 # Permission based groups.
 # Will only work if you have the "defaults" section enabled.
-# Specify sub-groups that override the defaults.
+# Every group overrides the defaults for the players that have its permission,
+# so different players can have different name tags.
+#
+# Each group supports these optional keys on top of the default options:
+#   permission: the permission node that unlocks this group.
+#               Defaults to "nametags.groups.<group name>" if omitted,
+#               so you can e.g. reuse an existing permission like "group.vip".
+#   priority:   when a player has several groups, all of them are applied
+#               from the lowest to the highest priority. Higher priority
+#               wins for settings both groups define. Defaults to 0.
+#
 # e.g
 # groups:
 #   vip:
+#     permission: group.vip
+#     priority: 10
 #     background: red
 #     ...
 #
-# Here, you would grant a user the permission "nametags.groups.vip"
+# Here, you would grant a user the permission "group.vip"
 # to receive a red background
 groups:
   # e.g nametags.groups.vip

@@ -26,6 +26,13 @@ public class EventsListener implements Listener {
                 return;
             }
 
+            // Vanilla mode: the player wants the plain Minecraft name tag,
+            // so we simply don't create our display entity for them.
+            if (plugin.isEditorEnabled()
+                && plugin.getSettingsStore().getSettings(event.getPlayer()).isVanilla()) {
+                return;
+            }
+
             plugin.getEntityManager()
                 .getOrCreateNameTagEntity(event.getPlayer())
                 .updateVisibility();
@@ -46,6 +53,7 @@ public class EventsListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerQuit(@NotNull PlayerQuitEvent event) {
+        plugin.getSettingsStore().unload(event.getPlayer().getUniqueId());
         plugin.getEntityManager().removeLastSentPassengersCache(event.getPlayer().getEntityId());
         // TODO(matt): might not be sending de-spawn packet to viewers all the time?
 

@@ -66,6 +66,31 @@ public class NameTagEntityManager {
         });
     }
 
+    /**
+     * Removes the current name tag (if any) and creates a fresh one,
+     * attaching it for every player that can see this player.
+     * <p>
+     * Used by {@code /nametags reload} and the personal editor GUI.
+     */
+    public void rebuildTag(@NotNull Player player) {
+        final NameTagEntity previous = removeEntity(player);
+
+        if (previous != null) {
+            previous.destroy();
+        }
+
+        final NameTagEntity created = getOrCreateNameTagEntity(player);
+
+        for (final Player viewer : player.getWorld().getPlayers()) {
+            if (viewer.getUniqueId().equals(player.getUniqueId())) continue;
+
+            created.getPassenger().addViewer(viewer.getUniqueId());
+            created.sendPassengerPacket(viewer);
+        }
+
+        created.updateVisibility();
+    }
+
     public @Nullable NameTagEntity removeEntity(@NotNull Entity entity) {
         lastSentPassengers.remove(entity.getEntityId());
 

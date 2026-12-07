@@ -5,10 +5,17 @@ import com.github.retrooper.packetevents.PacketEventsAPI;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.mattmx.nametags.config.ConfigDefaultsListener;
 import com.mattmx.nametags.config.TextFormatter;
+import com.mattmx.nametags.editor.EditorListener;
+import com.mattmx.nametags.editor.NameTagEditorCommand;
+import com.mattmx.nametags.editor.NameTagEditorGui;
+import com.mattmx.nametags.editor.PlayerSettingsStore;
 import com.mattmx.nametags.entity.NameTagEntityManager;
 import com.mattmx.nametags.hook.NeznamyTABHook;
+import com.mattmx.nametags.hook.PapiHook;
 import com.mattmx.nametags.hook.SkinRestorerHook;
 import com.mattmx.nametags.utils.test.TestPlaceholderExpansion;
+import com.mattmx.nametags.voice.VoiceChatExpansion;
+import com.mattmx.nametags.voice.VoiceChatHook;
 import io.github.retrooper.packetevents.util.folia.FoliaScheduler;
 import me.tofaa.entitylib.APIConfig;
 import me.tofaa.entitylib.EntityLib;
@@ -18,15 +25,19 @@ import org.bstats.charts.DrilldownPie;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.command.PluginCommand;
 import org.bukkit.event.HandlerList;
 import org.bukkit.permissions.Permission;
+import org.bukkit.permissions.PermissionDefault;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -37,6 +48,7 @@ public class NameTags extends JavaPlugin {
     public static final char LEGACY_CHAR = (char) 167;
     private static @Nullable NameTags instance;
     private final HashMap<String, ConfigurationSection> groups = new HashMap<>();
+    private final Set<String> registeredGroupPermissions = new HashSet<>();
     private @Nullable ExecutorService executor = null;
     private @NotNull TextFormatter formatter = TextFormatter.MINI_MESSAGE;
     private NameTagEntityManager entityManager;
@@ -44,6 +56,8 @@ public class NameTags extends JavaPlugin {
     private OutgoingPacketListener packetListener;
     private Metrics metrics;
     private @Nullable ConfigDefaultsListener defaultsListener = null;
+    private @Nullable PlayerSettingsStore settingsStore = null;
+    private @Nullable NameTagEditorGui editorGui = null;
 
     public static @NotNull NameTags getInstance() {
         return Objects.requireNonNull(instance, "NameTags plugin has not initialized yet! Did you forget to depend?");
@@ -60,6 +74,9 @@ public class NameTags extends JavaPlugin {
         }
 
         entityManager = new NameTagEntityManager();
+        settingsStore = new PlayerSettingsStore(this);
+        settingsStore.load();
+        editorGui = new NameTagEditorGui(this);
         FoliaScheduler.getAsyncScheduler().runAtFixedRate(this, (task) -> entityManager.sweepStaleEntities(), 1L, 1L, TimeUnit.MINUTES);
         eventsListener = new EventsListener(this);
         packetListener = new OutgoingPacketListener(this);
@@ -90,9 +107,32 @@ public class NameTags extends JavaPlugin {
         NeznamyTABHook.inject(this);
         SkinRestorerHook.inject(this);
 
+        // Simple Voice Chat status icons (see the voicechat section in config.yml)
+        VoiceChatHook.register(this);
+
+        if (PapiHook.isPapi()) {
+            if (!new VoiceChatExpansion().register()) {
+                getLogger().info("The %vcicon_% placeholder is already registered (e.g. by VoiceChatPlaceholders) - skipping.");
+            }
+        }
+
         Bukkit.getPluginManager().registerEvents(eventsListener, this);
+        Bukkit.getPluginManager().registerEvents(new EditorListener(editorGui), this);
+
+        if (Bukkit.getPluginManager().getPermission("nametags.command.edit") == null) {
+            Bukkit.getPluginManager().addPermission(new Permission(
+                "nametags.command.edit",
+                "Allows opening the personal nametag editor with /nametag",
+                PermissionDefault.TRUE
+            ));
+        }
 
         Objects.requireNonNull(Bukkit.getPluginCommand("nametags")).setExecutor(new NameTagsCommand(this));
+
+        final NameTagEditorCommand editorCommand = new NameTagEditorCommand(this);
+        final PluginCommand nametagCommand = Objects.requireNonNull(Bukkit.getPluginCommand("nametag"));
+        nametagCommand.setExecutor(editorCommand);
+        nametagCommand.setTabCompleter(editorCommand);
 
         if (false) {
             new TestPlaceholderExpansion().register();
@@ -121,9 +161,12 @@ public class NameTags extends JavaPlugin {
 
         getLogger().info("Using " + formatter.name() + " as text formatter.");
 
-        for (String permissionNode : groups.keySet()) {
+        // Only remove permissions we registered ourselves, another plugin may
+        // own the node too (e.g. a custom "group.vip" permission from LuckPerms).
+        for (String permissionNode : registeredGroupPermissions) {
             Bukkit.getPluginManager().removePermission(permissionNode);
         }
+        registeredGroupPermissions.clear();
         groups.clear();
 
         ConfigurationSection groups = getConfig().getConfigurationSection("groups");
@@ -131,14 +174,34 @@ public class NameTags extends JavaPlugin {
         if (groups == null) return;
 
         for (String key : groups.getKeys(false)) {
-            String permissionNode = "nametags.groups." + key;
             ConfigurationSection sub = groups.getConfigurationSection(key);
 
             if (sub == null) continue;
 
+            // Each group may define its own permission node with `permission:`,
+            // falling back to the legacy "nametags.groups.<name>" node.
+            String permissionNode = sub.getString("permission");
+            if (permissionNode == null || permissionNode.isBlank()) {
+                permissionNode = "nametags.groups." + key;
+            } else {
+                permissionNode = permissionNode.trim();
+            }
+
+            if (this.groups.containsKey(permissionNode)) {
+                getLogger().warning("Group '" + key + "' is skipped: the permission '"
+                    + permissionNode + "' is already used by another group.");
+                continue;
+            }
+
             this.groups.put(permissionNode, sub);
 
-            Bukkit.getPluginManager().addPermission(new Permission(permissionNode));
+            if (Bukkit.getPluginManager().getPermission(permissionNode) == null) {
+                Bukkit.getPluginManager().addPermission(new Permission(permissionNode));
+                registeredGroupPermissions.add(permissionNode);
+            } else {
+                getLogger().info("Group '" + key + "' reuses the already registered permission '"
+                    + permissionNode + "'.");
+            }
         }
     }
 
@@ -148,6 +211,12 @@ public class NameTags extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        VoiceChatHook.unregister();
+
+        if (settingsStore != null) {
+            settingsStore.saveAll();
+        }
+
         if (metrics != null) {
             metrics.shutdown();
         }
@@ -181,6 +250,18 @@ public class NameTags extends JavaPlugin {
 
     public @NotNull NameTagEntityManager getEntityManager() {
         return this.entityManager;
+    }
+
+    public @NotNull PlayerSettingsStore getSettingsStore() {
+        return Objects.requireNonNull(settingsStore, "The settings store is not available yet!");
+    }
+
+    public @NotNull NameTagEditorGui getEditorGui() {
+        return Objects.requireNonNull(editorGui, "The editor GUI is not available yet!");
+    }
+
+    public boolean isEditorEnabled() {
+        return getConfig().getBoolean("editor.enabled", true);
     }
 
     public HashMap<String, ConfigurationSection> getGroups() {
